@@ -8,4 +8,5 @@ public sealed class AppSecuritySettings
     public bool EnableSwagger { get; set; }
     public bool EnableDetailedErrors { get; set; }
     public string[] AllowedOrigins { get; set; } = [];
+    public bool AllowAnyCorsOriginWhenOriginsMissing { get; set; }
 }

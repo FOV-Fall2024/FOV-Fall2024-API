@@ -28,12 +28,16 @@ namespace FOV.Application.Features.Payments.Commands
         private readonly IConfiguration _configuration;
         private readonly UserManager<User> _userManager;
         private readonly ICurrentTime _currentTime;
-        public VNPayCallbackHandler(IUnitOfWorks unitOfWorks, IConfiguration configuration, UserManager<User> userManager, ICurrentTime currentTime)
+        private readonly FCMTokenHandler _fcmTokenHandler;
+        private readonly CloudMessagingHandlers _cloudMessagingHandlers;
+        public VNPayCallbackHandler(IUnitOfWorks unitOfWorks, IConfiguration configuration, UserManager<User> userManager, ICurrentTime currentTime, FCMTokenHandler fcmTokenHandler, CloudMessagingHandlers cloudMessagingHandlers)
         {
             _unitOfWorks = unitOfWorks;
             _configuration = configuration;
             _userManager = userManager;
             _currentTime = currentTime;
+            _fcmTokenHandler = fcmTokenHandler;
+            _cloudMessagingHandlers = cloudMessagingHandlers;
         }
 
         public async Task<VNPayCallbackResponse> Handle(VNPayCallbackCommand request, CancellationToken cancellationToken)
@@ -137,8 +141,11 @@ namespace FOV.Application.Features.Payments.Commands
 
             foreach (var eachUserInRestaurantAlreadyCheckAttendance in userInRestaurantAlreadyCheckAttendance)
             {
-                var tokenUser = await FCMTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id);
-                await CloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng đã thanh toán qua VNPay", $"Khách hàng đã thanh toán qua VNPay tại bàn {table.TableNumber} thành công");
+                var tokenUser = await _fcmTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(tokenUser))
+                {
+                    await _cloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng đã thanh toán qua VNPay", $"Khách hàng đã thanh toán qua VNPay tại bàn {table.TableNumber} thành công", cancellationToken);
+                }
             }
 
             return new VNPayCallbackResponse

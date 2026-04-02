@@ -19,13 +19,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FOV.Application.Features.Orders.Commands.ChangeState;
 public record ConfirmOrderCookedCommand(Guid OrderId, Guid OrderDetailId) : IRequest<Guid>;
-public class ConfirmOrderToCookedHandler(IUnitOfWorks unitOfWorks, OrderHub orderHub, IClaimService claimService, UserManager<User> userManager, ICurrentTime currentTime) : IRequestHandler<ConfirmOrderCookedCommand, Guid>
+public class ConfirmOrderToCookedHandler(IUnitOfWorks unitOfWorks, OrderHub orderHub, IClaimService claimService, UserManager<User> userManager, ICurrentTime currentTime, FCMTokenHandler fcmTokenHandler, CloudMessagingHandlers cloudMessagingHandlers) : IRequestHandler<ConfirmOrderCookedCommand, Guid>
 {
     private readonly IUnitOfWorks _unitOfWorks = unitOfWorks;
     private readonly OrderHub _orderHub = orderHub;
     private readonly IClaimService _claimService = claimService;
     private readonly UserManager<User> _userManager = userManager;
     private readonly ICurrentTime _currentTime = currentTime;
+    private readonly FCMTokenHandler _fcmTokenHandler = fcmTokenHandler;
+    private readonly CloudMessagingHandlers _cloudMessagingHandlers = cloudMessagingHandlers;
     public async Task<Guid> Handle(ConfirmOrderCookedCommand request, CancellationToken cancellationToken)
     {
         var userId = _claimService.UserId;
@@ -79,8 +81,11 @@ public class ConfirmOrderToCookedHandler(IUnitOfWorks unitOfWorks, OrderHub orde
 
         foreach (var eachUserInRestaurantAlreadyCheckAttendance in userInRestaurantAlreadyCheckAttendance)
         {
-            var tokenUser = await FCMTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id);
-            await CloudMessagingHandlers.SendNotification(tokenUser, $"Đầu bếp đã nấu xong", $"Đầu bếp đã nấu xong món ăn tại bàn {table.TableNumber}");
+            var tokenUser = await _fcmTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(tokenUser))
+            {
+                await _cloudMessagingHandlers.SendNotification(tokenUser, $"Đầu bếp đã nấu xong", $"Đầu bếp đã nấu xong món ăn tại bàn {table.TableNumber}", cancellationToken);
+            }
         }
         return order.Id;
     }

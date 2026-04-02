@@ -1,4 +1,4 @@
-﻿using FOV.Application;
+using FOV.Application;
 using FOV.Infrastructure.Notifications.Web.SignalR.Notification.Setup;
 using FOV.Infrastructure.Notifications.Web.SignalR.Order.Setup;
 using FOV.Infrastructure;
@@ -14,11 +14,11 @@ var builder = WebApplication.CreateBuilder(args);
 var conn = builder.Configuration.GetConnectionString("PostgresConnection")
     ?? throw new InvalidOperationException("ConnectionStrings:PostgresConnection is not configured.");
 
-// Add services to the container
 builder.Services.AddInfrastructureDI();
 builder.Services.AddApplicationDI();
 builder.Services.AddControllers();
 builder.Services.AddPresentationDI(conn, builder);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CorsPolicy", policyBuilder =>
@@ -29,6 +29,14 @@ builder.Services.AddCors(options =>
 
         if (securitySettings.AllowedOrigins.Length == 0)
         {
+            if (securitySettings.AllowAnyCorsOriginWhenOriginsMissing)
+            {
+                policyBuilder
+                    .AllowAnyOrigin()
+                    .AllowAnyMethod()
+                    .AllowAnyHeader();
+            }
+
             return;
         }
 
@@ -53,7 +61,6 @@ builder.Services.AddOpenTelemetry().WithMetrics(x =>
 var app = builder.Build();
 var securitySettings = app.Services.GetRequiredService<IOptions<AppSecuritySettings>>().Value;
 
-// Configure the HTTP request pipeline.
 if (securitySettings.EnableSwagger)
 {
     app.UseSwagger();
@@ -81,26 +88,17 @@ if (securitySettings.ApplyMigrationsOnStartup)
 await app.InitializeDatabaseAsync();
 
 app.UseHttpsRedirection();
-
-// Add UseRouting here before UseEndpoints
 app.UseRouting();
-
-// Middleware that runs after routing and before endpoints
 app.UseMiddleware<GlobalExceptionMiddleware>();
-
 app.UseCookiePolicy();
 app.UseHttpMetrics();
-
 app.UseAuthentication();
 app.UseCors("CorsPolicy");
 app.UseAuthorization();
 
-// Map the default Identity API endpoints except for registration
 app.MapHub<OrderHub>("order-hub").RequireCors("CorsPolicy");
 app.MapHub<NotificationHub>("notification-hub").RequireCors("CorsPolicy");
-// app.MapIdentityApi<User>();
 
-// UseEndpoints after UseRouting
 app.UseEndpoints(endpoints =>
 {
     endpoints.MapControllers();

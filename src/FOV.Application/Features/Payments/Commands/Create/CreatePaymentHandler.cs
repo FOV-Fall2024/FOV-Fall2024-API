@@ -42,12 +42,16 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommands, Guid>
     private readonly IUnitOfWorks _unitOfWorks;
     private readonly UserManager<User> _userManager;
     private readonly ICurrentTime _currentTime;
+    private readonly FCMTokenHandler _fcmTokenHandler;
+    private readonly CloudMessagingHandlers _cloudMessagingHandlers;
     private const int ConversePoint = 1000;
-    public CreatePaymentHandler(IUnitOfWorks unitOfWorks, UserManager<User> userManager, ICurrentTime currentTime)
+    public CreatePaymentHandler(IUnitOfWorks unitOfWorks, UserManager<User> userManager, ICurrentTime currentTime, FCMTokenHandler fcmTokenHandler, CloudMessagingHandlers cloudMessagingHandlers)
     {
         _unitOfWorks = unitOfWorks;
         _userManager = userManager;
         _currentTime = currentTime;
+        _fcmTokenHandler = fcmTokenHandler;
+        _cloudMessagingHandlers = cloudMessagingHandlers;
     }
 
     public async Task<Guid> Handle(CreatePaymentCommands request, CancellationToken cancellationToken)
@@ -155,8 +159,11 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommands, Guid>
 
         foreach (var eachUserInRestaurantAlreadyCheckAttendance in userInRestaurantAlreadyCheckAttendance)
         {
-            var tokenUser = await FCMTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id);
-            await CloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng yêu cầu thanh toán", $"Khách hàng yêu cầu thanh toán tại bàn {table.TableNumber}");
+            var tokenUser = await _fcmTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(tokenUser))
+            {
+                await _cloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng yêu cầu thanh toán", $"Khách hàng yêu cầu thanh toán tại bàn {table.TableNumber}", cancellationToken);
+            }
         }
         return payment.Id;
     }

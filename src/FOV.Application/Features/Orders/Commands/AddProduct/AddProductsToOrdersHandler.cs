@@ -47,8 +47,10 @@ public class AddProductsToOrderHandler : IRequestHandler<AddProductsToOrdersComm
     private readonly ConcurrentDictionary<string, LockingHandler> _lockHandlers;
     private readonly UserManager<User> _userManager;
     private readonly ICurrentTime _currentTime;
+    private readonly FCMTokenHandler _fcmTokenHandler;
+    private readonly CloudMessagingHandlers _cloudMessagingHandlers;
 
-    public AddProductsToOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, NotificationHub notificationHub, UserManager<User> userManager, ICurrentTime currentTime)
+    public AddProductsToOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, NotificationHub notificationHub, UserManager<User> userManager, ICurrentTime currentTime, FCMTokenHandler fcmTokenHandler, CloudMessagingHandlers cloudMessagingHandlers)
     {
         _unitOfWorks = unitOfWorks;
         _database = database;
@@ -57,6 +59,8 @@ public class AddProductsToOrderHandler : IRequestHandler<AddProductsToOrdersComm
         _lockHandlers = new ConcurrentDictionary<string, LockingHandler>();
         _userManager = userManager;
         _currentTime = currentTime;
+        _fcmTokenHandler = fcmTokenHandler;
+        _cloudMessagingHandlers = cloudMessagingHandlers;
     }
 
     public async Task<Guid> Handle(AddProductsToOrdersCommand request, CancellationToken cancellationToken)
@@ -138,8 +142,11 @@ public class AddProductsToOrderHandler : IRequestHandler<AddProductsToOrdersComm
 
             foreach (var eachUserInRestaurantAlreadyCheckAttendance in userInRestaurantAlreadyCheckAttendance)
             {
-                var tokenUser = await FCMTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id);
-                await CloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng đã đặt thêm món mới", $"Khách hàng đã đặt thêm món mới tại bàn {table.TableNumber}");
+                var tokenUser = await _fcmTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(tokenUser))
+                {
+                    await _cloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng đã đặt thêm món mới", $"Khách hàng đã đặt thêm món mới tại bàn {table.TableNumber}", cancellationToken);
+                }
             }
 
             return order.Id;
