@@ -1,4 +1,6 @@
-﻿using System.Web;
+﻿using System.Globalization;
+using System.Text;
+using System.Web;
 using FOV.Application.Features.Payments.Commands;
 using FOV.Application.Features.Payments.Commands.ConfirmRecievedMoney;
 using FOV.Application.Features.Payments.Commands.Create;
@@ -65,36 +67,95 @@ public class PaymentController(ISender sender) : DefaultController
     [HttpGet("payment-confirm")]
     public async Task<IActionResult> PaymentConfirm()
     {
-        if (Request.QueryString.HasValue)
+        if (!Request.QueryString.HasValue)
         {
-            var queryString = HttpUtility.ParseQueryString(Request.QueryString.Value);
-            #region VNPay QueryString
-            var command = new VNPayCallbackCommand(
-                vnp_Amount: queryString["vnp_Amount"],
-                vnp_BankCode: queryString["vnp_BankCode"],
-                vnp_BankTranNo: queryString["vnp_BankTranNo"],
-                vnp_CardType: queryString["vnp_CardType"],
-                orderInfo: queryString["vnp_OrderInfo"],
-                vnp_PayDate: queryString["vnp_PayDate"],
-                vnp_ResponseCode: queryString["vnp_ResponseCode"],
-                vnp_TmnCode: queryString["vnp_TmnCode"],
-                vnpayTranId: Convert.ToInt64(queryString["vnp_TransactionNo"]),
-                vnp_TransactionStatus: queryString["vnp_TransactionStatus"],
-                vnp_TxnRef: queryString["vnp_TxnRef"],
-                vnp_SecureHash: queryString["vnp_SecureHash"],
-                responseQuery: Request.QueryString.Value.Substring(1, Request.QueryString.Value.IndexOf("&vnp_SecureHash") - 1)
-            );
-            #endregion
-            var response = await _sender.Send(command);
-            if (response.Success)
-            {
-                return Ok(response);
-            }
-            else
-            {
-                return BadRequest(response);
-            }
+            return BadRequest(new Error<string>("Thiếu dữ liệu callback từ VNPay", ErrorStatusCodeConfig.BAD_REQUEST));
         }
-        return BadRequest();
+
+        var queryString = HttpUtility.ParseQueryString(Request.QueryString.Value);
+        var requiredFields = new[]
+        {
+            "vnp_Amount",
+            "vnp_BankCode",
+            "vnp_BankTranNo",
+            "vnp_CardType",
+            "vnp_OrderInfo",
+            "vnp_PayDate",
+            "vnp_ResponseCode",
+            "vnp_TmnCode",
+            "vnp_TransactionNo",
+            "vnp_TransactionStatus",
+            "vnp_TxnRef",
+            "vnp_SecureHash"
+        };
+
+        var missingFields = requiredFields.Where(field => string.IsNullOrWhiteSpace(queryString[field])).ToArray();
+        if (missingFields.Length > 0)
+        {
+            return BadRequest(new Error<object>(
+                "Callback VNPay không hợp lệ",
+                ErrorStatusCodeConfig.BAD_REQUEST,
+                new { MissingFields = missingFields }));
+        }
+
+        if (!long.TryParse(queryString["vnp_TransactionNo"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var transactionNumber))
+        {
+            return BadRequest(new Error<string>("Mã giao dịch VNPay không hợp lệ", ErrorStatusCodeConfig.BAD_REQUEST));
+        }
+
+        var responseQuery = BuildSignedResponseQuery(queryString);
+        if (string.IsNullOrWhiteSpace(responseQuery))
+        {
+            return BadRequest(new Error<string>("Không thể dựng dữ liệu xác thực chữ ký VNPay", ErrorStatusCodeConfig.BAD_REQUEST));
+        }
+
+        var command = new VNPayCallbackCommand(
+            vnp_Amount: queryString["vnp_Amount"]!,
+            vnp_BankCode: queryString["vnp_BankCode"]!,
+            vnp_BankTranNo: queryString["vnp_BankTranNo"]!,
+            vnp_CardType: queryString["vnp_CardType"]!,
+            orderInfo: queryString["vnp_OrderInfo"]!,
+            vnp_PayDate: queryString["vnp_PayDate"]!,
+            vnp_ResponseCode: queryString["vnp_ResponseCode"]!,
+            vnp_TmnCode: queryString["vnp_TmnCode"]!,
+            vnpayTranId: transactionNumber,
+            vnp_TransactionStatus: queryString["vnp_TransactionStatus"]!,
+            vnp_TxnRef: queryString["vnp_TxnRef"]!,
+            vnp_SecureHash: queryString["vnp_SecureHash"]!,
+            responseQuery: responseQuery
+        );
+
+        var response = await _sender.Send(command);
+        return response.Success ? Ok(response) : BadRequest(response);
+    }
+
+    private static string BuildSignedResponseQuery(System.Collections.Specialized.NameValueCollection queryString)
+    {
+        var filteredKeys = queryString.AllKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Where(key => !string.Equals(key, "vnp_SecureHash", StringComparison.OrdinalIgnoreCase))
+            .Where(key => !string.Equals(key, "vnp_SecureHashType", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(key => key, StringComparer.Ordinal);
+
+        var builder = new StringBuilder();
+        foreach (var key in filteredKeys)
+        {
+            var value = queryString[key!];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            if (builder.Length > 0)
+            {
+                builder.Append('&');
+            }
+
+            builder.Append(HttpUtility.UrlEncode(key));
+            builder.Append('=');
+            builder.Append(HttpUtility.UrlEncode(value));
+        }
+
+        return builder.ToString();
     }
 }
