@@ -3,6 +3,7 @@ using FOV.Domain.Entities.UserAggregator;
 using FOV.Domain.Entities.UserAggregator.Enums;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 
@@ -12,18 +13,21 @@ namespace FOV.Infrastructure.Data.Configurations;
 
 public class ApplicationDbContextInitializer
 {
+    private const string DefaultAdministratorEmail = "administrator@localhost";
     private readonly ILogger<ApplicationDbContextInitializer> _logger;
     private readonly FOVContext _context;
     private readonly UserManager<User> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
+    private readonly IConfiguration _configuration;
 
 
-    public ApplicationDbContextInitializer(ILogger<ApplicationDbContextInitializer> logger, FOVContext context, UserManager<User> userManager, RoleManager<ApplicationRole> roleManager)
+    public ApplicationDbContextInitializer(ILogger<ApplicationDbContextInitializer> logger, FOVContext context, UserManager<User> userManager, RoleManager<ApplicationRole> roleManager, IConfiguration configuration)
     {
         _logger = logger;
         _context = context;
         _userManager = userManager;
         _roleManager = roleManager;
+        _configuration = configuration;
     }
 
     public async Task InitialiseAsync()
@@ -91,10 +95,30 @@ public class ApplicationDbContextInitializer
             await _roleManager.CreateAsync(administratorsRole);
         }
 
-        var administrator = await _userManager.FindByEmailAsync("administrator@localhost");
+        var seedDefaultAdministrator = _configuration.GetValue<bool>("Bootstrap:SeedDefaultAdmin");
+        if (!seedDefaultAdministrator)
+        {
+            _logger.LogInformation("Skipping default administrator bootstrap because Bootstrap:SeedDefaultAdmin is disabled.");
+            await _context.SaveChangesAsync();
+            return;
+        }
+
+        _logger.LogWarning("Bootstrap:SeedDefaultAdmin is enabled. A default administrator account will be created if missing.");
+
+        var administrator = await _userManager.FindByEmailAsync(DefaultAdministratorEmail);
         if (administrator == null)
         {
-            administrator = new User { UserName = "administrator@localhost", Email = "administrator@localhost", FullName = "Admin", PhoneNumber = "0867960120", EmployeeCode = "ADM_000", HireDate = DateTime.UtcNow, Status = Domain.Entities.TableAggregator.Enums.Status.Active };
+            administrator = new User
+            {
+                UserName = DefaultAdministratorEmail,
+                Email = DefaultAdministratorEmail,
+                FullName = "Admin",
+                PhoneNumber = "0867960120",
+                EmployeeCode = "ADM_000",
+                HireDate = DateTime.UtcNow,
+                Status = Domain.Entities.TableAggregator.Enums.Status.Active
+            };
+
             await _userManager.CreateAsync(administrator, "Administrator1!");
 
             if (!string.IsNullOrWhiteSpace(administratorsRole.Name))
@@ -104,10 +128,10 @@ public class ApplicationDbContextInitializer
 
             await _userManager.AddClaimsAsync(administrator, new[]
             {
-    new Claim(nameof(Role), Role.Administrator),
-    new Claim(nameof(administrator.UserName), administrator.UserName),
-    new Claim(nameof(administrator.Email), administrator.Email)
-});
+                new Claim(nameof(Role), Role.Administrator),
+                new Claim(nameof(administrator.UserName), administrator.UserName),
+                new Claim(nameof(administrator.Email), administrator.Email)
+            });
         }
         await _context.SaveChangesAsync();
     }
