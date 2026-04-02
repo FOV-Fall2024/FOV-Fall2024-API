@@ -4,26 +4,39 @@ using FOV.Infrastructure.Notifications.Web.SignalR.Order.Setup;
 using FOV.Infrastructure;
 using FOV.Presentation.Infrastructure.Middleware;
 using FOV.Presentation.Infrastructure;
+using FOV.Presentation.Infrastructure.Settings;
+using Microsoft.Extensions.Options;
 using OpenTelemetry.Metrics;
 using Prometheus;
 using Swashbuckle.AspNetCore.SwaggerUI;
 
 var builder = WebApplication.CreateBuilder(args);
-var conn = builder.Configuration.GetConnectionString("PostgresConnection");
+var conn = builder.Configuration.GetConnectionString("PostgresConnection")
+    ?? throw new InvalidOperationException("ConnectionStrings:PostgresConnection is not configured.");
 
 // Add services to the container
 builder.Services.AddInfrastructureDI();
 builder.Services.AddApplicationDI();
 builder.Services.AddControllers();
-builder.Services.AddPresentationDI(conn ?? throw new ArgumentNullException(nameof(conn), "Connection string cannot be null."), builder);
+builder.Services.AddPresentationDI(conn, builder);
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("CorsPolicy", builder =>
+    options.AddPolicy("CorsPolicy", policyBuilder =>
     {
-        builder.WithOrigins("http://vktrng.ddns.net:8080/")
-               .AllowAnyMethod()
-               .AllowAnyHeader()
-               .AllowCredentials();
+        var securitySettings = builder.Configuration
+            .GetSection(AppSecuritySettings.SectionName)
+            .Get<AppSecuritySettings>() ?? new AppSecuritySettings();
+
+        if (securitySettings.AllowedOrigins.Length == 0)
+        {
+            return;
+        }
+
+        policyBuilder
+            .WithOrigins(securitySettings.AllowedOrigins)
+            .AllowAnyMethod()
+            .AllowAnyHeader()
+            .AllowCredentials();
     });
 });
 
@@ -37,28 +50,33 @@ builder.Services.AddOpenTelemetry().WithMetrics(x =>
     });
 });
 
-builder.Services.AddSwaggerGen();
-
 var app = builder.Build();
+var securitySettings = app.Services.GetRequiredService<IOptions<AppSecuritySettings>>().Value;
 
 // Configure the HTTP request pipeline.
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (securitySettings.EnableSwagger)
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "My API V1");
-    c.DefaultModelExpandDepth(0);
-    c.DefaultModelsExpandDepth(-1);
-    c.DefaultModelRendering(ModelRendering.Example);
-    c.DisplayOperationId();
-    c.DisplayRequestDuration();
-    c.DocExpansion(DocExpansion.None);
-    c.EnableDeepLinking();
-    c.EnableFilter();
-    c.ShowExtensions();
-    c.EnableValidator();
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "My API V1");
+        c.DefaultModelExpandDepth(0);
+        c.DefaultModelsExpandDepth(-1);
+        c.DefaultModelRendering(ModelRendering.Example);
+        c.DisplayOperationId();
+        c.DisplayRequestDuration();
+        c.DocExpansion(DocExpansion.None);
+        c.EnableDeepLinking();
+        c.EnableFilter();
+        c.ShowExtensions();
+        c.EnableValidator();
+    });
+}
 
-app.ApplyMigrations();
+if (securitySettings.ApplyMigrationsOnStartup)
+{
+    app.ApplyMigrations();
+}
 
 await app.InitializeDatabaseAsync();
 
@@ -68,14 +86,14 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 // Middleware that runs after routing and before endpoints
-app.UseMiddleware<ExceptionMiddleware>();
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 app.UseCookiePolicy();
 app.UseHttpMetrics();
 
 app.UseAuthentication();
-app.UseAuthorization();
 app.UseCors("CorsPolicy");
+app.UseAuthorization();
 
 // Map the default Identity API endpoints except for registration
 app.MapHub<OrderHub>("order-hub").RequireCors("CorsPolicy");
@@ -86,8 +104,7 @@ app.MapHub<NotificationHub>("notification-hub").RequireCors("CorsPolicy");
 app.UseEndpoints(endpoints =>
 {
     endpoints.MapControllers();
-    endpoints.MapMetrics("/internal/metrics"); // This exposes the /metrics endpoint for Prometheus
-    endpoints.MapPrometheusScrapingEndpoint();
+    endpoints.MapMetrics("/internal/metrics");
 });
 
 app.Run();

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.PaymentAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.UnitOfWork.IUnitOfWorkSetup;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
@@ -40,11 +41,13 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommands, Guid>
 {
     private readonly IUnitOfWorks _unitOfWorks;
     private readonly UserManager<User> _userManager;
+    private readonly ICurrentTime _currentTime;
     private const int ConversePoint = 1000;
-    public CreatePaymentHandler(IUnitOfWorks unitOfWorks, UserManager<User> userManager)
+    public CreatePaymentHandler(IUnitOfWorks unitOfWorks, UserManager<User> userManager, ICurrentTime currentTime)
     {
         _unitOfWorks = unitOfWorks;
         _userManager = userManager;
+        _currentTime = currentTime;
     }
 
     public async Task<Guid> Handle(CreatePaymentCommands request, CancellationToken cancellationToken)
@@ -94,6 +97,11 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommands, Guid>
 
                 customer.Point -= pointsToUse;
             }
+            if (customer == null)
+            {
+                throw new AppException("Không tìm thấy khách hàng với số điện thoại đã cung cấp.");
+            }
+
             order.Customer = customer;
             order.CustomerId = customer.Id;
 
@@ -140,7 +148,7 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommands, Guid>
                             ws.Attendances.Any(a =>
                                 a.CheckInTime != null &&
                                 a.CheckOutTime == null &&
-                                ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))))
+                                ws.DateTime == _currentTime.LocalToday)))
             .Include(x => x.WaiterSchedules)
                 .ThenInclude(ws => ws.Attendances)
             .ToList();

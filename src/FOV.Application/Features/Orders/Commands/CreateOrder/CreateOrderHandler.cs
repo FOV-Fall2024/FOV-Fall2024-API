@@ -10,6 +10,7 @@ using FOV.Domain.Entities.OrderAggregator;
 using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.TableAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.Caching.CachingService;
 using FOV.Infrastructure.FCM;
 using FOV.Infrastructure.FirebaseDB;
@@ -47,14 +48,16 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderWithTableIdCommand,
     private readonly OrderHub _orderHub;
     private readonly ConcurrentDictionary<string, LockingHandler> _lockHandlers;
     private readonly UserManager<User> _userManager;
+    private readonly ICurrentTime _currentTime;
 
-    public CreateOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, UserManager<User> userManager)
+    public CreateOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, UserManager<User> userManager, ICurrentTime currentTime)
     {
         _unitOfWorks = unitOfWorks;
         _database = database;
         _lockHandlers = new ConcurrentDictionary<string, LockingHandler>();
         _orderHub = orderHub;
         _userManager = userManager;
+        _currentTime = currentTime;
     }
 
     public async Task<Guid> Handle(CreateOrderWithTableIdCommand request, CancellationToken cancellationToken)
@@ -178,7 +181,7 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderWithTableIdCommand,
                                 ws.Attendances.Any(a =>
                                     a.CheckInTime != null &&
                                     a.CheckOutTime == null &&
-                                    ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))))
+                                    ws.DateTime == _currentTime.LocalToday)))
                 .Include(x => x.WaiterSchedules)
                     .ThenInclude(ws => ws.Attendances)
                 .ToList();

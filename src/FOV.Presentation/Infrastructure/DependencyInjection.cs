@@ -4,6 +4,7 @@ using FOV.Application.Common.Exceptions;
 using FOV.Domain.Entities.UserAggregator;
 using FOV.Infrastructure.Configuration;
 using FOV.Infrastructure.Data;
+using FOV.Presentation.Infrastructure.Settings;
 using FOV.Infrastructure.Data.Configurations;
 using FOV.Presentation.Infrastructure.BackgroundServer;
 using Google;
@@ -26,21 +27,12 @@ public static class DependencyInjection
 
         //? Add Els
         services.Configure<ElasticSettings>(builder.Configuration.GetSection("ElasticSettings"));
+        services.Configure<AppSecuritySettings>(builder.Configuration.GetSection(AppSecuritySettings.SectionName));
         services.AddValidatorsFromAssembly(typeof(Program).Assembly);
 
 
         //? Add SignalR
         services.AddSignalR();
-
-        //? Add CQRS
-        services.AddCors(options =>
-        {
-            options.AddPolicy("AllowAllOrigins",
-                builder => builder
-                    .AllowAnyOrigin()  // Allow any origin (you can restrict this to specific origins)
-                    .AllowAnyMethod()  // Allow any HTTP method (GET, POST, etc.)
-                    .AllowAnyHeader()); // Allow any headers
-        });
         //? Hang Fire Adding
         //services.AddHostedService<ScheduleCronJobWorker>();
         //services.AddHostedService<CheckIngredientWorker>();
@@ -49,10 +41,18 @@ public static class DependencyInjection
         //? Background Servie
 
         services.AddOutputCache();
+        var appSecuritySettings = builder.Configuration
+            .GetSection(AppSecuritySettings.SectionName)
+            .Get<AppSecuritySettings>() ?? new AppSecuritySettings();
+
         services.AddDbContextPool<FOVContext>(options =>
         {
             options.UseNpgsql(connectionString);
-            options.EnableSensitiveDataLogging();
+            if (appSecuritySettings.EnableDetailedErrors)
+            {
+                options.EnableSensitiveDataLogging();
+                options.EnableDetailedErrors();
+            }
         });
         services.AddScoped<ApplicationDbContextInitializer>();
         services.AddSingleton(TimeProvider.System);
@@ -61,7 +61,18 @@ public static class DependencyInjection
 
         services.AddSingleton<IConnectionMultiplexer>(sp =>
         {
-            var configuration = ConfigurationOptions.Parse(builder.Configuration["ConnectionStrings:RedisConnection"], true);
+            var redisConnection = builder.Configuration["ConnectionStrings:RedisConnection"];
+            if (string.IsNullOrWhiteSpace(redisConnection))
+            {
+                throw new InvalidOperationException("ConnectionStrings:RedisConnection is not configured.");
+            }
+
+            var configuration = ConfigurationOptions.Parse(redisConnection, true);
+            configuration.AbortOnConnectFail = false;
+            configuration.ConnectRetry = 3;
+            configuration.ConnectTimeout = 5000;
+            configuration.SyncTimeout = 5000;
+
             return ConnectionMultiplexer.Connect(configuration);
         });
         services.AddScoped<IDatabase>(sp =>
@@ -106,9 +117,9 @@ public static class DependencyInjection
              ValidateAudience = true,
              ValidateLifetime = true,
              ValidateIssuerSigningKey = true,
-             ValidIssuer = builder.Configuration["JWTSecretKey:ValidIssuer"],
-             ValidAudience = builder.Configuration["JWTSecretKey:ValidAudience"],
-             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JWTSecretKey:SecretKey"])),
+             ValidIssuer = builder.Configuration["JWTSecretKey:ValidIssuer"] ?? throw new InvalidOperationException("JWTSecretKey:ValidIssuer is not configured."),
+             ValidAudience = builder.Configuration["JWTSecretKey:ValidAudience"] ?? throw new InvalidOperationException("JWTSecretKey:ValidAudience is not configured."),
+             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["JWTSecretKey:SecretKey"] ?? throw new InvalidOperationException("JWTSecretKey:SecretKey is not configured."))),
              ClockSkew = TimeSpan.FromSeconds(1)
 
          };
@@ -179,9 +190,6 @@ public static class DependencyInjection
 
     public static async Task InitializeDatabaseAsync(this WebApplication app)
     {
-        //? Add Error Handler
-        app.UseMiddleware<ErrorHandlerMiddleware>();
-
         using var scope = app.Services.CreateScope();
         var initializer = scope.ServiceProvider.GetRequiredService<ApplicationDbContextInitializer>();
 

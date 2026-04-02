@@ -15,8 +15,21 @@ services:
       - "8080:8080"
     environment:
       - TZ=Etc/UTC
-      - CONNECTIONSTRINGS__PostgresConnection=Host=dpg-cu1jd0bqf0us73dd2hf0-a.singapore-postgres.render.com;Port=5432;Database=vrom;Username=vrom_admin;Password=8GII27UAP3ybC1BORk9s3rS4rfZ8uB3m;
-      - CONNECTIONSTRINGS__RedisConnection=redis:6379
+      - CONNECTIONSTRINGS__PostgresConnection=${POSTGRES_CONNECTION:?POSTGRES_CONNECTION is required}
+      - CONNECTIONSTRINGS__RedisConnection=${REDIS_CONNECTION:-redis:6379}
+      - JWTSECRETKEY__SecretKey=${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      - JWTSECRETKEY__ValidIssuer=${JWT_VALID_ISSUER:?JWT_VALID_ISSUER is required}
+      - JWTSECRETKEY__ValidAudience=${JWT_VALID_AUDIENCE:?JWT_VALID_AUDIENCE is required}
+      - FIREBASE__ApiKey=${FIREBASE_API_KEY:-}
+      - FIREBASE__Bucket=${FIREBASE_BUCKET:-fov-fall2024.appspot.com}
+      - VNPAY__VnPayUrl=${VNPAY_URL:-http://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      - VNPAY__VnPayReturnUrl=${VNPAY_RETURN_URL:?VNPAY_RETURN_URL is required}
+      - VNPAY__VnPayTmnCode=${VNPAY_TMN_CODE:?VNPAY_TMN_CODE is required}
+      - VNPAY__VnPayHashSecret=${VNPAY_HASH_SECRET:?VNPAY_HASH_SECRET is required}
+      - APPSECURITY__ApplyMigrationsOnStartup=${APP_APPLY_MIGRATIONS_ON_STARTUP:-false}
+      - APPSECURITY__EnableSwagger=${APP_ENABLE_SWAGGER:-false}
+      - APPSECURITY__EnableDetailedErrors=${APP_ENABLE_DETAILED_ERRORS:-false}
+      - APPSECURITY__AllowedOrigins__0=${APP_ALLOWED_ORIGIN_0:-}
     volumes:
       - data-protection-keys:/home/app/.aspnet/DataProtection-Keys
     networks:
@@ -38,9 +51,9 @@ services:
     container_name: fov_database
     restart: unless-stopped
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
-      POSTGRES_DB: RestaurantManagementDatabase
+      POSTGRES_USER: ${POSTGRES_USER:-admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-RestaurantManagementDatabase}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -122,8 +135,8 @@ services:
    networks:
      - fov_network
    environment:
-     - GF_SECURITY_ADMIN_USER=admin
-     - GF_SECURITY_ADMIN_PASSWORD=admin
+     - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+     - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
    volumes:
      - grafana_data:/grafana

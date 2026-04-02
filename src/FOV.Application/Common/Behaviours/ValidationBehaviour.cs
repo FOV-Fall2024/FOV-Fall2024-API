@@ -51,9 +51,14 @@ public sealed class ValidationBehavior<TRequest, TResponse> : IPipelineBehavior<
             {
                 foreach (var item in validationResult.Errors)
                 {
+                    var propertyName = item.PropertyName;
+                    var normalizedFieldName = string.IsNullOrWhiteSpace(propertyName)
+                        ? string.Empty
+                        : char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+
                     allFieldErrors.Add(new FieldError
                     {
-                        Field = char.ToLowerInvariant(item.PropertyName[0]) + item.PropertyName.Substring(1),
+                        Field = normalizedFieldName,
                         Message = item.ErrorMessage
                     });
                 }

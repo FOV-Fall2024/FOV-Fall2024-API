@@ -9,6 +9,7 @@ using FOV.Application.Common.Exceptions;
 using FOV.Domain.Entities.OrderAggregator;
 using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.Caching.CachingService;
 using FOV.Infrastructure.FCM;
 using FOV.Infrastructure.FirebaseDB;
@@ -45,8 +46,9 @@ public class AddProductsToOrderHandler : IRequestHandler<AddProductsToOrdersComm
     private readonly NotificationHub _notificationHub;
     private readonly ConcurrentDictionary<string, LockingHandler> _lockHandlers;
     private readonly UserManager<User> _userManager;
+    private readonly ICurrentTime _currentTime;
 
-    public AddProductsToOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, NotificationHub notificationHub, UserManager<User> userManager)
+    public AddProductsToOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, NotificationHub notificationHub, UserManager<User> userManager, ICurrentTime currentTime)
     {
         _unitOfWorks = unitOfWorks;
         _database = database;
@@ -54,6 +56,7 @@ public class AddProductsToOrderHandler : IRequestHandler<AddProductsToOrdersComm
         _notificationHub = notificationHub;
         _lockHandlers = new ConcurrentDictionary<string, LockingHandler>();
         _userManager = userManager;
+        _currentTime = currentTime;
     }
 
     public async Task<Guid> Handle(AddProductsToOrdersCommand request, CancellationToken cancellationToken)
@@ -128,7 +131,7 @@ public class AddProductsToOrderHandler : IRequestHandler<AddProductsToOrdersComm
                                 ws.Attendances.Any(a =>
                                     a.CheckInTime != null &&
                                     a.CheckOutTime == null &&
-                                    ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))))
+                                    ws.DateTime == _currentTime.LocalToday)))
                 .Include(x => x.WaiterSchedules)
                     .ThenInclude(ws => ws.Attendances)
                 .ToList();

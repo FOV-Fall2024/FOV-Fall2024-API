@@ -10,6 +10,7 @@ using FOV.Domain.Entities.OrderAggregator;
 using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
 using FOV.Domain.Entities.UserAggregator.Enums;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.FCM;
 using FOV.Infrastructure.FirebaseDB;
 using FOV.Infrastructure.Notifications.Web.SignalR.Notification.Setup;
@@ -32,8 +33,9 @@ namespace FOV.Application.Features.Orders.Commands.ChangeStateOrder
         private readonly IDatabase _database;
         private readonly IClaimService _claimService;
         private readonly UserManager<User> _userManager;
+        private readonly ICurrentTime _currentTime;
 
-        public ConfirmOrderToCookHandler(IUnitOfWorks unitOfWorks, OrderHub orderHub, IConnectionMultiplexer redis, IClaimService claimService, UserManager<User> userManager, NotificationHub notificationHub)
+        public ConfirmOrderToCookHandler(IUnitOfWorks unitOfWorks, OrderHub orderHub, IConnectionMultiplexer redis, IClaimService claimService, UserManager<User> userManager, NotificationHub notificationHub, ICurrentTime currentTime)
         {
             _unitOfWorks = unitOfWorks;
             _orderHub = orderHub;
@@ -41,6 +43,7 @@ namespace FOV.Application.Features.Orders.Commands.ChangeStateOrder
             _claimService = claimService;
             _userManager = userManager;
             _notificationHub = notificationHub;
+            _currentTime = currentTime;
         }
 
         public async Task<Guid> Handle(ConfirmOrderToCookCommand request, CancellationToken cancellationToken)
@@ -147,7 +150,7 @@ namespace FOV.Application.Features.Orders.Commands.ChangeStateOrder
                                     ws.Attendances.Any(a =>
                                         a.CheckInTime != null &&
                                         a.CheckOutTime == null &&
-                                        ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))))
+                                        ws.DateTime == _currentTime.LocalToday)))
                     .Include(x => x.WaiterSchedules)
                         .ThenInclude(ws => ws.Attendances)
                     .ToList();

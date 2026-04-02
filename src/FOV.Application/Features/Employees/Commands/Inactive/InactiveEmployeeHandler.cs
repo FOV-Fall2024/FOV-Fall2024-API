@@ -1,6 +1,7 @@
 ﻿using FluentResults;
 using FOV.Application.Common.Exceptions;
 using FOV.Domain.Entities.UserAggregator;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.UnitOfWork.IUnitOfWorkSetup;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
@@ -10,10 +11,11 @@ namespace FOV.Application.Features.Employees.Commands.Inactive;
 
 public sealed record InactiveEmployeeCommand(Guid Id) : IRequest<Result<Guid>>;
 
-public class InactiveEmployeeHandler(IUnitOfWorks unitOfWorks, UserManager<User> userManager) : IRequestHandler<InactiveEmployeeCommand, Result<Guid>>
+public class InactiveEmployeeHandler(IUnitOfWorks unitOfWorks, UserManager<User> userManager, ICurrentTime currentTime) : IRequestHandler<InactiveEmployeeCommand, Result<Guid>>
 {
     private readonly UserManager<User> _userManager = userManager;
     private readonly IUnitOfWorks _unitOfWorks = unitOfWorks;
+    private readonly ICurrentTime _currentTime = currentTime;
 
     public async Task<Result<Guid>> Handle(InactiveEmployeeCommand request, CancellationToken cancellationToken)
     {
@@ -33,12 +35,15 @@ public class InactiveEmployeeHandler(IUnitOfWorks unitOfWorks, UserManager<User>
         }
         else
         {
-            var futureSchedule = await _unitOfWorks.WaiterScheduleRepository.WhereAsync(x => x.UserId == user.Id && x.DateTime >= DateOnly.FromDateTime(DateTime.Now.AddHours(7)));
-            fieldErrors.Add(new FieldError
+            var futureSchedule = await _unitOfWorks.WaiterScheduleRepository.WhereAsync(x => x.UserId == user.Id && x.DateTime >= _currentTime.LocalToday);
+            if (futureSchedule.Any())
             {
-                Field = "userId",
-                Message = "Không thể vô hiệu hóa nhân viên vì đang có lịch làm trong tương lai."
-            });
+                fieldErrors.Add(new FieldError
+                {
+                    Field = "userId",
+                    Message = "Không thể vô hiệu hóa nhân viên vì đang có lịch làm trong tương lai."
+                });
+            }
         }
 
         if (fieldErrors.Any())

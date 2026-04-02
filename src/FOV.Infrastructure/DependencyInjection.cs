@@ -11,6 +11,7 @@ using FOV.Infrastructure.Notifications.Web.SignalR.Order.Setup;
 using FOV.Infrastructure.Repository.IRepositories;
 using FOV.Infrastructure.Repository.Repositories;
 using FOV.Infrastructure.UnitOfWork.IUnitOfWorkSetup;
+using FOV.Infrastructure.Constant;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         //? DI with ElasticSearch Db
         //  services.AddSingleton<IElasticService, ElasticService>();
         services.AddSingleton<IUserElasticService, UserElasticService>();
+        services.AddSingleton<ICurrentTime, CurrentTime>();
 
 
 
