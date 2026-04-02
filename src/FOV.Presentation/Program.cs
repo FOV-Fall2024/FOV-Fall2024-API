@@ -58,8 +58,6 @@ app.UseSwaggerUI(c =>
     c.EnableValidator();
 });
 
-app.ApplyMigrations();
-
 await app.InitializeDatabaseAsync();
 
 app.UseHttpsRedirection();
