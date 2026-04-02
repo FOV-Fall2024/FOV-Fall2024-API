@@ -51,6 +51,7 @@ public class AuthController : DefaultController
     /// </summary>
     /// <param name="command">The command containing password change details.</param>
     /// <returns>A success message or error details.</returns>
+    [Authorize]
     [HttpPost("change-password")]
     [SwaggerOperation(Summary = "Change user password.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
