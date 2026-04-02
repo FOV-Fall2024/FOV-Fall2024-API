@@ -52,7 +52,6 @@ public static class DependencyInjection
         services.AddDbContextPool<FOVContext>(options =>
         {
             options.UseNpgsql(connectionString);
-            options.EnableSensitiveDataLogging();
         });
         services.AddScoped<ApplicationDbContextInitializer>();
         services.AddSingleton(TimeProvider.System);
