@@ -42,21 +42,24 @@ builder.Services.AddSwaggerGen();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "My API V1");
-    c.DefaultModelExpandDepth(0);
-    c.DefaultModelsExpandDepth(-1);
-    c.DefaultModelRendering(ModelRendering.Example);
-    c.DisplayOperationId();
-    c.DisplayRequestDuration();
-    c.DocExpansion(DocExpansion.None);
-    c.EnableDeepLinking();
-    c.EnableFilter();
-    c.ShowExtensions();
-    c.EnableValidator();
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "My API V1");
+        c.DefaultModelExpandDepth(0);
+        c.DefaultModelsExpandDepth(-1);
+        c.DefaultModelRendering(ModelRendering.Example);
+        c.DisplayOperationId();
+        c.DisplayRequestDuration();
+        c.DocExpansion(DocExpansion.None);
+        c.EnableDeepLinking();
+        c.EnableFilter();
+        c.ShowExtensions();
+        c.EnableValidator();
+    });
+}
 
 app.ApplyMigrations();
 
