@@ -10,6 +10,7 @@ using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.PaymentAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
 using FOV.Domain.Entities.UserAggregator.Enums;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.Helpers.GetHelper;
 using FOV.Infrastructure.Migrations;
 using FOV.Infrastructure.UnitOfWork.IUnitOfWorkSetup;
@@ -28,11 +29,13 @@ public class GetOrdersQuery : IRequestHandler<GetOrdersRequest, PagedResult<GetO
     private readonly IUnitOfWorks _unitOfWorks;
     private readonly IClaimService _claimService;
     private readonly UserManager<User> _userManager;
-    public GetOrdersQuery(IUnitOfWorks unitOfWorks, IClaimService claimService, UserManager<User> userManager)
+    private readonly ICurrentTime _currentTime;
+    public GetOrdersQuery(IUnitOfWorks unitOfWorks, IClaimService claimService, UserManager<User> userManager, ICurrentTime currentTime)
     {
         _unitOfWorks = unitOfWorks;
         _claimService = claimService;
         _userManager = userManager;
+        _currentTime = currentTime;
     }
 
     public async Task<PagedResult<GetOrdersResponse>> Handle(GetOrdersRequest request, CancellationToken cancellationToken)
@@ -50,7 +53,7 @@ public class GetOrdersQuery : IRequestHandler<GetOrdersRequest, PagedResult<GetO
 
             var isCheckedIn = user?.WaiterSchedules
                 .Any(ws => ws.Attendances
-                    .Any(a => a.CheckInTime != null && a.CheckOutTime == null && ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))) ?? false;
+                    .Any(a => a.CheckInTime != null && a.CheckOutTime == null && ws.DateTime == _currentTime.LocalToday)) ?? false;
 
             if (!isCheckedIn)
             {

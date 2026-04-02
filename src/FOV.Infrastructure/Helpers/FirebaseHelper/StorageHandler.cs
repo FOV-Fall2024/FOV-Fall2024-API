@@ -15,8 +15,19 @@ public class StorageHandler
     private readonly FirebaseStorage _firebaseStorage;
     public StorageHandler(IConfiguration configuration)
     {
-        string apiKey = configuration["Firebase:ApiKey"];
-        string bucket = configuration["Firebase:Bucket"];
+        var apiKey = configuration["Firebase:ApiKey"];
+        var bucket = configuration["Firebase:Bucket"];
+
+        if (string.IsNullOrWhiteSpace(bucket))
+        {
+            throw new InvalidOperationException("Firebase:Bucket is not configured.");
+        }
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("Firebase:ApiKey is not configured.");
+        }
+
         _firebaseStorage = new FirebaseStorage(bucket, new FirebaseStorageOptions
         {
             AuthTokenAsyncFactory = () => Task.FromResult(apiKey)
@@ -54,7 +65,7 @@ public class StorageHandler
     {
         if (file == null || file.Length == 0)
         {
-            throw new Exception("File does not exist or is empty.");
+            throw new ArgumentException("File does not exist or is empty.", nameof(file));
         }
 
         using var stream = file.OpenReadStream();
@@ -75,7 +86,7 @@ public class StorageHandler
         }
         catch (Exception ex)
         {
-            throw new Exception($"Failed to upload image: {ex.Message}");
+            throw new InvalidOperationException("Failed to upload image.", ex);
         }
     }
 

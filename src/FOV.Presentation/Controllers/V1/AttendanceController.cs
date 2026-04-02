@@ -5,15 +5,17 @@ using FOV.Application.Features.Attendances.Commands.CheckOut;
 using FOV.Application.Features.Attendances.Commands.GenerateCheckInQRCode;
 using FOV.Application.Features.Attendances.Queries.GetDailyAttendances;
 using FOV.Application.Features.Attendances.Queries.GetQRShiftOfRestaurants;
+using FOV.Infrastructure.Constant;
 using FOV.Presentation.Infrastructure.Core;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FOV.Presentation.Controllers.V1;
 
-public class AttendanceController(ISender sender) : DefaultController
+public class AttendanceController(ISender sender, ICurrentTime currentTime) : DefaultController
 {
     private readonly ISender _sender = sender;
+    private readonly ICurrentTime _currentTime = currentTime;
     [HttpPost("generate-checkin-qr-code")]
     public async Task<IActionResult> GenerateCheckInQRCode(GenerateCheckInQRCodeCommand command)
     {
@@ -37,7 +39,7 @@ public class AttendanceController(ISender sender) : DefaultController
     {
         command.RestaurantId = restaurantId;
         command.ShiftId = shiftId;
-        command.CheckInTime = DateTime.Now.AddHours(7);
+        command.CheckInTime = _currentTime.LocalNow.DateTime;
         command.Date = date;
 
         var attendanceId = await _sender.Send(command);
@@ -49,7 +51,7 @@ public class AttendanceController(ISender sender) : DefaultController
     {
         command.ShiftId = shiftId;
         command.Date = date;
-        command.CheckOutTime = DateTime.Now.AddHours(7);
+        command.CheckOutTime = _currentTime.LocalNow.DateTime;
         var attendanceId = await _sender.Send(command);
         return Ok(new OK_Result<Guid>("Check-out thành công", attendanceId));
     }

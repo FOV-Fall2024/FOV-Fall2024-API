@@ -1,9 +1,11 @@
 using FOV.Domain.Entities.UserAggregator;
 using FOV.Infrastructure.Caching.CachingService;
 using FOV.Infrastructure.Caching.ICachingService;
-using FOV.Infrastructure.Data.FluentAPI;
+using FOV.Infrastructure.Configuration;
 using FOV.Infrastructure.Elastic.IService;
 using FOV.Infrastructure.Elastic.Service;
+using FOV.Infrastructure.FCM;
+using FOV.Infrastructure.FirebaseDB;
 using FOV.Infrastructure.Helpers.FirebaseHandler;
 using FOV.Infrastructure.Helpers.QRCodeGeneratorHelper;
 using FOV.Infrastructure.Notifications.Web.SignalR.Notification.Setup;
@@ -11,23 +13,17 @@ using FOV.Infrastructure.Notifications.Web.SignalR.Order.Setup;
 using FOV.Infrastructure.Repository.IRepositories;
 using FOV.Infrastructure.Repository.Repositories;
 using FOV.Infrastructure.UnitOfWork.IUnitOfWorkSetup;
+using FOV.Infrastructure.Constant;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.DependencyInjection;
-using StackExchange.Redis;
 
 namespace FOV.Infrastructure;
 public static class DependencyInjection
 {
-    public static object AddInfrastructureDI(this IServiceCollection services)
+    public static IServiceCollection AddInfrastructureDI(this IServiceCollection services)
     {
-
-        //? DI with ElasticSearch Db
-        //  services.AddSingleton<IElasticService, ElasticService>();
         services.AddSingleton<IUserElasticService, UserElasticService>();
+        services.AddSingleton<ICurrentTime, CurrentTime>();
 
-
-
-        //? DI with Main Db
         services.AddScoped<IIngredientGeneralRepository, IngredientGeneralRepository>();
         services.AddScoped<IIngredientTypeRepository, IngredientTypeRepository>();
         services.AddScoped<ITableRepository, TableRepository>();
@@ -49,7 +45,6 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWorks, UnitOfWorks>();
         services.AddScoped<IIngredientSupplyRequestRepository, IngredientSupplyRequestRepository>();
         services.AddScoped<IIngredientSupplyRequestDetailRepository, IngredientSupplyRequestDetailRepository>();
-        //services.AddScoped<ILockingService, LockingService>();
         services.AddScoped<IIngrdientTransactionRepository, IngrdientTransactionRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
@@ -63,9 +58,11 @@ public static class DependencyInjection
         services.AddScoped<IShiftRestaurantRepository, ShiftRestaurantRepository>();
         services.AddScoped<IOrderResponsibilityRepository, OrderResponsibilityRepository>();
         services.AddScoped<IWaiterSalaryRepository, WaiterSalaryRepository>();
+        services.AddScoped<FCMTokenHandler>();
+        services.AddScoped<CloudMessagingHandlers>();
+        services.AddScoped<NotificationHandler>();
         services.AddSingleton<OrderHub>();
         services.AddSingleton<NotificationHub>();
         return services;
-
     }
 }

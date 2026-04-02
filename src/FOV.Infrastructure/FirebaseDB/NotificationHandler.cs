@@ -1,61 +1,67 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Net;
-using System.Text;
-using System.Threading.Tasks;
 using FireSharp.Config;
 using FireSharp.Interfaces;
 using FireSharp.Response;
-using Google.Api.Gax.ResourceNames;
+using FOV.Infrastructure.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace FOV.Infrastructure.FirebaseDB;
-internal class NotificationHandler
+
+internal sealed class NotificationHandler
 {
-    private readonly static string authSecret = "49tixdsWTpWSVXWdgjfrJPRnvwSKIqUvzC8D1Z2v";
-    private readonly static string basePath = "https://final-capstone-project-f8bdd-default-rtdb.asia-southeast1.firebasedatabase.app/";
+    private readonly FirebaseOptions _options;
+    private readonly ILogger<NotificationHandler> _logger;
 
-    static IFirebaseClient _client;
-    static IFirebaseConfig config = new FirebaseConfig()
+    public NotificationHandler(IOptions<FirebaseOptions> options, ILogger<NotificationHandler> logger)
     {
-        AuthSecret = authSecret,
-        BasePath = basePath
-    };
-
-    public static async Task NewOrder(DateTime dateTime, string Table)
-    {
-        string notification = $"New order placed! Order ID. " +
-                       $"at {Table}.";
-        _client = new FireSharp.FirebaseClient(config);
-
-        // Update existing message
-        FirebaseResponse response = await _client.SetAsync("Messages/message", notification);
-
-        if (response.StatusCode == HttpStatusCode.OK)
-        {
-            Console.WriteLine("Message updated successfully!");
-        }
-        else
-        {
-            Console.WriteLine($"Error updating message: {response.StatusCode}");
-        }
+        _options = options.Value;
+        _logger = logger;
     }
 
-    public static async Task ServeOrder( string table)
+    public Task NewOrder(DateTime dateTime, string table, CancellationToken cancellationToken = default)
     {
-        string notification = $"Order ready! The food is prepared and ready to be served to the customer  at {table} ";
-        _client = new FireSharp.FirebaseClient(config);
+        string notification = $"New order placed at {table}.";
+        return SetMessageAsync(notification, cancellationToken);
+    }
 
-        // Update existing message
-        FirebaseResponse response = await _client.SetAsync("Messages/message", notification);
+    public Task ServeOrder(string table, CancellationToken cancellationToken = default)
+    {
+        string notification = $"Order ready! The food is prepared and ready to be served at {table}.";
+        return SetMessageAsync(notification, cancellationToken);
+    }
 
-        if (response.StatusCode == HttpStatusCode.OK)
+    private async Task SetMessageAsync(string notification, CancellationToken cancellationToken)
+    {
+        using var client = CreateClient();
+        FirebaseResponse response = await client.SetAsync("Messages/message", notification);
+
+        if (response.StatusCode == System.Net.HttpStatusCode.OK)
         {
-            Console.WriteLine("Message updated successfully!");
+            _logger.LogInformation("Realtime notification updated successfully.");
+            return;
         }
-        else
+
+        _logger.LogWarning("Failed to update realtime notification. StatusCode: {StatusCode}", response.StatusCode);
+    }
+
+    private IFirebaseClient CreateClient()
+    {
+        if (string.IsNullOrWhiteSpace(_options.RealtimeDatabaseAuthSecret))
         {
-            Console.WriteLine($"Error updating message: {response.StatusCode}");
+            throw new InvalidOperationException("Firebase:RealtimeDatabaseAuthSecret is not configured.");
         }
+
+        if (string.IsNullOrWhiteSpace(_options.RealtimeDatabaseBasePath))
+        {
+            throw new InvalidOperationException("Firebase:RealtimeDatabaseBasePath is not configured.");
+        }
+
+        var config = new FirebaseConfig
+        {
+            AuthSecret = _options.RealtimeDatabaseAuthSecret,
+            BasePath = _options.RealtimeDatabaseBasePath
+        };
+
+        var client = new FireSharp.FirebaseClient(config);
+        return client ?? throw new InvalidOperationException("Unable to initialize Firebase Realtime Database client.");
     }
 }

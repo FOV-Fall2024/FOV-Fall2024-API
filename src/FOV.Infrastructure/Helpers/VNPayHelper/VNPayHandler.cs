@@ -39,6 +39,16 @@ public class VnPayHandler
     #region Request
     public string CreateRequestUrl(string baseUrl, string vnpHashSecret)
     {
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            throw new ArgumentException("VNPay base URL is required.", nameof(baseUrl));
+        }
+
+        if (string.IsNullOrWhiteSpace(vnpHashSecret))
+        {
+            throw new ArgumentException("VNPay hash secret is required.", nameof(vnpHashSecret));
+        }
+
         var data = new StringBuilder();
 
         foreach (var (key, value) in _requestData.Where(kv => !string.IsNullOrEmpty(kv.Value)))
@@ -65,6 +75,11 @@ public class VnPayHandler
     #region Response process
     public bool ValidateSignature(string inputHash, string secretKey)
     {
+        if (string.IsNullOrWhiteSpace(inputHash) || string.IsNullOrWhiteSpace(secretKey))
+        {
+            return false;
+        }
+
         var rspRaw = GetResponseData();
         var myChecksum = Utils.HmacSHA512(secretKey, rspRaw);
         return myChecksum.Equals(inputHash, StringComparison.InvariantCultureIgnoreCase);
@@ -122,25 +137,16 @@ public class Utils
 
     public static string GetIpAddress()
     {
-        string ipAddress;
         try
         {
-            ipAddress = "";
             var host = Dns.GetHostEntry(Dns.GetHostName());
-            foreach (var ip in host.AddressList)
-            {
-                if (ip.AddressFamily == AddressFamily.InterNetwork)
-                {
-                    ipAddress = ip.ToString();
-                }
-            }
+            var ipv4Address = host.AddressList.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork);
+            return ipv4Address?.ToString() ?? "127.0.0.1";
         }
-        catch (Exception ex)
+        catch
         {
-            ipAddress = "Invalid IP:" + ex.Message;
+            return "127.0.0.1";
         }
-
-        return ipAddress;
     }
 }
 
