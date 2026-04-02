@@ -17,6 +17,7 @@ public class PaymentController(ISender sender) : DefaultController
 {
     private readonly ISender _sender = sender;
 
+    [Authorize(Roles = $"{Role.Waiter},{Role.Manager},{Role.Administrator}")]
     [HttpPost("{orderId:guid}/cash")]
     public async Task<IActionResult> CreatePayment(Guid orderId, [FromQuery] string? PhoneNumber, [FromQuery] bool UsePoints, [FromQuery] int? PointsToApply, [FromBody] FeedbackRequest? feedback)
     {
@@ -29,6 +30,7 @@ public class PaymentController(ISender sender) : DefaultController
         return Ok(new OK_Result<Guid>("Đợi nhân viên xác nhận thanh toán", response));
     }
 
+    [Authorize(Roles = $"{Role.Waiter},{Role.Manager},{Role.Administrator}")]
     [HttpPost("{orderId:guid}/vn-pay")]
     public async Task<IActionResult> CreateVNPayPayment(Guid orderId, [FromQuery] string? PhoneNumber, [FromQuery] bool UsePoints, [FromQuery] int? PointsToApply, [FromBody] FeedbackRequest? feedback)
     {
@@ -41,6 +43,7 @@ public class PaymentController(ISender sender) : DefaultController
         return Ok(response);
     }
 
+    [Authorize(Roles = $"{Role.Waiter},{Role.Manager},{Role.Administrator}")]
     [HttpPatch("{orderId:guid}/confirm")]
     public async Task<IActionResult> ConfirmPayment(Guid orderId)
     {
@@ -56,6 +59,7 @@ public class PaymentController(ISender sender) : DefaultController
         var response = await _sender.Send(command);
         return Ok(response);
     }
+    [Authorize(Roles = $"{Role.Manager},{Role.Administrator}")]
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] GetPaymentsRequest command)
     {
