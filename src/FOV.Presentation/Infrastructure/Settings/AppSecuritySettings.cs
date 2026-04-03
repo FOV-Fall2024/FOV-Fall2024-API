@@ -7,6 +7,7 @@ public sealed class AppSecuritySettings
     public bool ApplyMigrationsOnStartup { get; set; }
     public bool EnableSwagger { get; set; }
     public bool EnableDetailedErrors { get; set; }
+    public bool EnableElasticMaintenanceEndpoints { get; set; }
     public string[] AllowedOrigins { get; set; } = [];
     public bool AllowAnyCorsOriginWhenOriginsMissing { get; set; }
 }

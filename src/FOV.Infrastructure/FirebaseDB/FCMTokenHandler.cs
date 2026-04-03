@@ -1,29 +1,29 @@
-using FireSharp.Config;
-using FireSharp.Interfaces;
 using FireSharp.Response;
-using FOV.Infrastructure.Configuration;
-using Microsoft.Extensions.Options;
+using FOV.Infrastructure.Helpers.FirebaseHandler;
 
 namespace FOV.Infrastructure.FirebaseDB;
 
 public sealed class FCMTokenHandler
 {
-    private readonly FirebaseOptions _options;
+    private readonly FirebaseClientFactory _firebaseClientFactory;
     private readonly ILogger<FCMTokenHandler> _logger;
 
-    public FCMTokenHandler(IOptions<FirebaseOptions> options, ILogger<FCMTokenHandler> logger)
+    public FCMTokenHandler(FirebaseClientFactory firebaseClientFactory, ILogger<FCMTokenHandler> logger)
     {
-        _options = options.Value;
+        _firebaseClientFactory = firebaseClientFactory;
         _logger = logger;
     }
 
     public async Task<string?> GetFCMTokenByUserID(Guid userId, CancellationToken cancellationToken = default)
     {
-        using var client = CreateClient();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var client = _firebaseClientFactory.CreateRealtimeDatabaseClient();
         var response = await client.GetAsync($@"FCMToken/{userId}");
 
         if (response.StatusCode == System.Net.HttpStatusCode.BadRequest || string.IsNullOrWhiteSpace(response.Body))
         {
+            _logger.LogInformation("FCM token not found for user {UserId}.", userId);
             return null;
         }
 
@@ -32,50 +32,40 @@ public sealed class FCMTokenHandler
 
     public async Task AddFCMToken(Guid userId, string token, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (string.IsNullOrWhiteSpace(token))
         {
             throw new ArgumentException("FCM token is required.", nameof(token));
         }
 
-        using var client = CreateClient();
+        using var client = _firebaseClientFactory.CreateRealtimeDatabaseClient();
         await client.SetAsync($@"FCMToken/{userId}", token);
     }
 
     public async Task DeleteFCMToken(Guid userId, CancellationToken cancellationToken = default)
     {
-        using var client = CreateClient();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var client = _firebaseClientFactory.CreateRealtimeDatabaseClient();
         await client.DeleteAsync($@"FCMToken/{userId}");
     }
 
     public async Task<string?> GetFCMToken(Guid? userId = default, CancellationToken cancellationToken = default)
     {
-        using var client = CreateClient();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (userId is null || userId == Guid.Empty)
+        {
+            _logger.LogWarning("Skipping FCM token lookup because userId is missing.");
+            return null;
+        }
+
+        using var client = _firebaseClientFactory.CreateRealtimeDatabaseClient();
         FirebaseResponse response = await client.GetAsync($@"FCMToken/{userId}");
 
         return string.IsNullOrWhiteSpace(response.Body)
             ? null
             : response.Body.Trim('"');
-    }
-
-    private IFirebaseClient CreateClient()
-    {
-        if (string.IsNullOrWhiteSpace(_options.RealtimeDatabaseAuthSecret))
-        {
-            throw new InvalidOperationException("Firebase:RealtimeDatabaseAuthSecret is not configured.");
-        }
-
-        if (string.IsNullOrWhiteSpace(_options.RealtimeDatabaseBasePath))
-        {
-            throw new InvalidOperationException("Firebase:RealtimeDatabaseBasePath is not configured.");
-        }
-
-        var config = new FirebaseConfig
-        {
-            AuthSecret = _options.RealtimeDatabaseAuthSecret,
-            BasePath = _options.RealtimeDatabaseBasePath
-        };
-
-        var client = new FireSharp.FirebaseClient(config);
-        return client ?? throw new InvalidOperationException("Unable to initialize Firebase Realtime Database client.");
     }
 }

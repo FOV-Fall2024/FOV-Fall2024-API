@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<FCMTokenHandler>();
         services.AddScoped<CloudMessagingHandlers>();
         services.AddScoped<NotificationHandler>();
+        services.AddSingleton<FirebaseClientFactory>();
         services.AddSingleton<OrderHub>();
         services.AddSingleton<NotificationHub>();
         return services;

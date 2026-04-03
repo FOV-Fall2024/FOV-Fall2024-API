@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using FOV.Infrastructure.Configuration;
@@ -24,6 +25,8 @@ public sealed class CloudMessagingHandlers
 
     public async Task<string> TakeToken(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (string.IsNullOrWhiteSpace(_options.FcmServiceAccountJson))
         {
             throw new InvalidOperationException("Firebase:FcmServiceAccountJson is not configured.");
@@ -41,9 +44,21 @@ public sealed class CloudMessagingHandlers
 
     public async Task SendNotification(string token, string title, string body, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (string.IsNullOrWhiteSpace(token))
         {
             throw new ArgumentException("Notification token is required.", nameof(token));
+        }
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("Notification title is required.", nameof(title));
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            throw new ArgumentException("Notification body is required.", nameof(body));
         }
 
         if (string.IsNullOrWhiteSpace(_options.FcmProjectId))
@@ -84,9 +99,20 @@ public sealed class CloudMessagingHandlers
             return;
         }
 
-        _logger.LogWarning(
+        if (responseMessage.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound)
+        {
+            _logger.LogWarning(
+                "Failed to send notification due to invalid payload or token. Status: {StatusCode}, Response: {Response}",
+                responseMessage.StatusCode,
+                responseBody);
+            return;
+        }
+
+        _logger.LogError(
             "Failed to send notification. Status: {StatusCode}, Response: {Response}",
             responseMessage.StatusCode,
             responseBody);
+
+        responseMessage.EnsureSuccessStatusCode();
     }
 }

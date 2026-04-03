@@ -1,6 +1,7 @@
 ﻿using Firebase.Storage;
+using FOV.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace FOV.Infrastructure.Helpers.FirebaseHandler;
 
@@ -13,10 +14,14 @@ public record StorageFile
 public class StorageHandler
 {
     private readonly FirebaseStorage _firebaseStorage;
-    public StorageHandler(IConfiguration configuration)
+    private readonly ILogger<StorageHandler> _logger;
+
+    public StorageHandler(IOptions<FirebaseOptions> options, ILogger<StorageHandler> logger)
     {
-        var apiKey = configuration["Firebase:ApiKey"];
-        var bucket = configuration["Firebase:Bucket"];
+        _logger = logger;
+        var firebaseOptions = options.Value;
+        var apiKey = firebaseOptions.ApiKey;
+        var bucket = firebaseOptions.Bucket;
 
         if (string.IsNullOrWhiteSpace(bucket))
         {
@@ -84,8 +89,14 @@ public class StorageHandler
                 FileUrl = result
             };
         }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("Image upload was canceled.");
+            throw;
+        }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Failed to upload image {FileName}.", file.FileName);
             throw new InvalidOperationException("Failed to upload image.", ex);
         }
     }

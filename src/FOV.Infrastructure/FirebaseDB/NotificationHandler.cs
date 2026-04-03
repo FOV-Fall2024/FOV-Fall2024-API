@@ -1,19 +1,15 @@
-using FireSharp.Config;
-using FireSharp.Interfaces;
-using FireSharp.Response;
-using FOV.Infrastructure.Configuration;
-using Microsoft.Extensions.Options;
+using FOV.Infrastructure.Helpers.FirebaseHandler;
 
 namespace FOV.Infrastructure.FirebaseDB;
 
 internal sealed class NotificationHandler
 {
-    private readonly FirebaseOptions _options;
+    private readonly FirebaseClientFactory _firebaseClientFactory;
     private readonly ILogger<NotificationHandler> _logger;
 
-    public NotificationHandler(IOptions<FirebaseOptions> options, ILogger<NotificationHandler> logger)
+    public NotificationHandler(FirebaseClientFactory firebaseClientFactory, ILogger<NotificationHandler> logger)
     {
-        _options = options.Value;
+        _firebaseClientFactory = firebaseClientFactory;
         _logger = logger;
     }
 
@@ -31,8 +27,10 @@ internal sealed class NotificationHandler
 
     private async Task SetMessageAsync(string notification, CancellationToken cancellationToken)
     {
-        using var client = CreateClient();
-        FirebaseResponse response = await client.SetAsync("Messages/message", notification);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var client = _firebaseClientFactory.CreateRealtimeDatabaseClient();
+        var response = await client.SetAsync("Messages/message", notification);
 
         if (response.StatusCode == System.Net.HttpStatusCode.OK)
         {
@@ -41,27 +39,5 @@ internal sealed class NotificationHandler
         }
 
         _logger.LogWarning("Failed to update realtime notification. StatusCode: {StatusCode}", response.StatusCode);
-    }
-
-    private IFirebaseClient CreateClient()
-    {
-        if (string.IsNullOrWhiteSpace(_options.RealtimeDatabaseAuthSecret))
-        {
-            throw new InvalidOperationException("Firebase:RealtimeDatabaseAuthSecret is not configured.");
-        }
-
-        if (string.IsNullOrWhiteSpace(_options.RealtimeDatabaseBasePath))
-        {
-            throw new InvalidOperationException("Firebase:RealtimeDatabaseBasePath is not configured.");
-        }
-
-        var config = new FirebaseConfig
-        {
-            AuthSecret = _options.RealtimeDatabaseAuthSecret,
-            BasePath = _options.RealtimeDatabaseBasePath
-        };
-
-        var client = new FireSharp.FirebaseClient(config);
-        return client ?? throw new InvalidOperationException("Unable to initialize Firebase Realtime Database client.");
     }
 }

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using FluentValidation;
 using FOV.Domain.Entities.UserAggregator;
@@ -11,6 +12,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Polly;
+using Polly.Extensions.Http;
 using StackExchange.Redis;
 
 namespace FOV.Presentation.Infrastructure;
@@ -27,6 +30,10 @@ public static class DependencyInjection
         services.AddSignalR();
         services.AddOutputCache();
         services.AddHttpClient();
+        services.AddHttpClient(nameof(CloudMessagingHandlers), client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        }).AddPolicyHandler((_) => CreateFirebaseRetryPolicy());
 
         var appSecuritySettings = builder.Configuration
             .GetSection(AppSecuritySettings.SectionName)
@@ -183,5 +190,23 @@ public static class DependencyInjection
             throw new InvalidOperationException(
                 "AppSecurity:AllowedOrigins must contain at least one origin unless AppSecurity:AllowAnyCorsOriginWhenOriginsMissing is enabled.");
         }
+    }
+
+    private static IAsyncPolicy<HttpResponseMessage> CreateFirebaseRetryPolicy()
+    {
+        return HttpPolicyExtensions
+            .HandleTransientHttpError()
+            .OrResult(response => response.StatusCode == HttpStatusCode.TooManyRequests)
+            .WaitAndRetryAsync(
+                3,
+                attempt => TimeSpan.FromMilliseconds(200 * attempt),
+                (outcome, delay, attempt, _) =>
+                {
+                    Console.WriteLine(
+                        "Retrying Firebase HTTP request. Attempt {0}, Delay {1}ms, StatusCode {2}",
+                        attempt,
+                        delay.TotalMilliseconds,
+                        outcome.Result?.StatusCode);
+                });
     }
 }
