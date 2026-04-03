@@ -1,9 +1,12 @@
-﻿namespace FOV.Application.Common.Behaviours.Claim;
+namespace FOV.Application.Common.Behaviours.Claim;
+
 public interface IClaimService
 {
-    public Guid UserId { get; }
+    Guid UserId { get; }
 
-    public string UserRole { get; }
+    string UserRole { get; }
 
-    public Guid RestaurantId { get; }
+    Guid RestaurantId { get; }
+
+    bool IsAuthenticated { get; }
 }
