@@ -1,26 +1,29 @@
-﻿using FOV.Domain.ElasticEntities;
+using FOV.Domain.ElasticEntities;
+using FOV.Domain.Entities.UserAggregator.Enums;
 using FOV.Infrastructure.Elastic.IService;
+using FOV.Presentation.Infrastructure.Filters;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FOV.Presentation.Controllers.V1;
 
+[DevelopmentOnly]
+[Authorize(Roles = Role.Administrator)]
+[ApiExplorerSettings(IgnoreApi = true)]
 public class TestELkController : DefaultController
 {
-    private readonly ILogger<TestELkController> _logger;
     private readonly IUserElasticService _userElasticService;
 
-    public TestELkController(ILogger<TestELkController> logger,
-        IUserElasticService userElasticService)
+    public TestELkController(IUserElasticService userElasticService)
     {
         _userElasticService = userElasticService;
-        _logger = logger;
     }
 
     [HttpPost("create-index")]
     public async Task<IActionResult> CreateIndex(string IndexName)
     {
         await _userElasticService.CreateIndexIfNotExitsAsync(IndexName);
-        return Created();
+        return StatusCode(StatusCodes.Status201Created);
     }
 
     [HttpPost("add-user")]
@@ -36,7 +39,6 @@ public class TestELkController : DefaultController
         var result = await _userElasticService.AddOrUpdate(user);
         return result ? Ok() : BadRequest();
     }
-
 
     [HttpGet("get-user/{key}")]
     public async Task<IActionResult> GetUser(string key)
