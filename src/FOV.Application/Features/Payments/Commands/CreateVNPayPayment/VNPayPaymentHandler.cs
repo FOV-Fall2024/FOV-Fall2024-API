@@ -36,10 +36,10 @@ public class VNPayPaymentHandler : IRequestHandler<VNPayPaymentCommand, VNPayPay
 
     public async Task<VNPayPaymentResponse> Handle(VNPayPaymentCommand request, CancellationToken cancellationToken)
     {
-        var hash_secret = _configuration["VNPay:VnPayHashSecret"];
-        var tmn_code = _configuration["VNPay:VnPayTmnCode"];
-        var returnUrl = _configuration["VNPay:VnPayReturnUrl"];
-        var url = _configuration["VNPay:VnPayUrl"];
+        var hash_secret = _configuration["VNPay:VnPayHashSecret"] ?? throw new AppException("VNPay hash secret is not configured.");
+        var tmn_code = _configuration["VNPay:VnPayTmnCode"] ?? throw new AppException("VNPay TMN code is not configured.");
+        var returnUrl = _configuration["VNPay:VnPayReturnUrl"] ?? throw new AppException("VNPay return URL is not configured.");
+        var url = _configuration["VNPay:VnPayUrl"] ?? throw new AppException("VNPay URL is not configured.");
 
         var order = await _unitOfWorks.OrderRepository.GetByIdAsync(request.OrderId, o => o.OrderDetails)
             ?? throw new Exception("Không tìm thấy đơn hàng");
@@ -67,6 +67,11 @@ public class VNPayPaymentHandler : IRequestHandler<VNPayPaymentCommand, VNPayPay
                 }
 
                 customer.Point -= pointsToUse;
+            }
+
+            if (customer == null)
+            {
+                throw new AppException("Không tìm thấy khách hàng với số điện thoại đã cung cấp.");
             }
 
             order.Customer = customer;
@@ -110,18 +115,6 @@ public class VNPayPaymentHandler : IRequestHandler<VNPayPaymentCommand, VNPayPay
 
         await _unitOfWorks.PaymentRepository.AddAsync(payment);
         await _unitOfWorks.SaveChangeAsync();
-
-        if (customer != null)
-        {
-            var pointsAwarded = (int)(totalAmount / ConversePoint);
-            customer.Point += pointsAwarded;
-            _unitOfWorks.CustomerRepository.Update(customer);
-        }
-
-        if (!string.IsNullOrEmpty(request.Feedback))
-        {
-            order.Feedback = request.Feedback;
-        }
 
         order.OrderStatus = OrderStatus.Payment;
         _unitOfWorks.OrderRepository.Update(order);

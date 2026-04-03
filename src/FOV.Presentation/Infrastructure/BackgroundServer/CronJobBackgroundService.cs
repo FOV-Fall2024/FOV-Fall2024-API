@@ -1,27 +1,43 @@
-﻿using Quartz;
+using Quartz;
 
 namespace FOV.Presentation.Infrastructure.BackgroundServer;
 
 public abstract class CronJobBackgroundService : BackgroundService
 {
-    protected string Cron { get; set; }
+    protected string Cron { get; set; } = string.Empty;
+    protected virtual TimeProvider TimeProvider => TimeProvider.System;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (string.IsNullOrWhiteSpace(Cron))
+        {
+            throw new InvalidOperationException("Cron expression is required.");
+        }
+
         var cron = new CronExpression(Cron);
-        var next = cron.GetNextValidTimeAfter(DateTimeOffset.Now);
 
-        //while (!stoppingToken.IsCancellationRequested)
-        //{
-        //    if (DateTimeOffset.Now > next)
-        //    {
-        //        await DoWork(stoppingToken);
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var now = TimeProvider.GetUtcNow();
+            var next = cron.GetNextValidTimeAfter(now);
 
-        //        next = cron.GetNextValidTimeAfter(DateTimeOffset.Now);
-        //    }
+            if (next is null)
+            {
+                break;
+            }
 
-        //    await Task.Delay(1000, stoppingToken);
-        //}
+            var delay = next.Value - now;
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, stoppingToken);
+            }
+
+            if (!stoppingToken.IsCancellationRequested)
+            {
+                await DoWork(stoppingToken);
+            }
+        }
     }
+
     protected abstract Task DoWork(CancellationToken stoppingToken);
 }

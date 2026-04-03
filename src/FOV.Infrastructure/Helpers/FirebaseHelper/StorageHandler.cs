@@ -1,6 +1,7 @@
 ﻿using Firebase.Storage;
+using FOV.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace FOV.Infrastructure.Helpers.FirebaseHandler;
 
@@ -13,10 +14,25 @@ public record StorageFile
 public class StorageHandler
 {
     private readonly FirebaseStorage _firebaseStorage;
-    public StorageHandler(IConfiguration configuration)
+    private readonly ILogger<StorageHandler> _logger;
+
+    public StorageHandler(IOptions<FirebaseOptions> options, ILogger<StorageHandler> logger)
     {
-        string apiKey = configuration["Firebase:ApiKey"];
-        string bucket = configuration["Firebase:Bucket"];
+        _logger = logger;
+        var firebaseOptions = options.Value;
+        var apiKey = firebaseOptions.ApiKey;
+        var bucket = firebaseOptions.Bucket;
+
+        if (string.IsNullOrWhiteSpace(bucket))
+        {
+            throw new InvalidOperationException("Firebase:Bucket is not configured.");
+        }
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("Firebase:ApiKey is not configured.");
+        }
+
         _firebaseStorage = new FirebaseStorage(bucket, new FirebaseStorageOptions
         {
             AuthTokenAsyncFactory = () => Task.FromResult(apiKey)
@@ -54,7 +70,7 @@ public class StorageHandler
     {
         if (file == null || file.Length == 0)
         {
-            throw new Exception("File does not exist or is empty.");
+            throw new ArgumentException("File does not exist or is empty.", nameof(file));
         }
 
         using var stream = file.OpenReadStream();
@@ -73,9 +89,15 @@ public class StorageHandler
                 FileUrl = result
             };
         }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("Image upload was canceled.");
+            throw;
+        }
         catch (Exception ex)
         {
-            throw new Exception($"Failed to upload image: {ex.Message}");
+            _logger.LogError(ex, "Failed to upload image {FileName}.", file.FileName);
+            throw new InvalidOperationException("Failed to upload image.", ex);
         }
     }
 

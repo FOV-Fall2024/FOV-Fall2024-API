@@ -24,9 +24,13 @@ public class ScheduleCheckIngredientDailyWorker : CronJobBackgroundService
             await Task.Delay(2000, stoppingToken);
 
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("ScheduleCheckIngredientDailyWorker cancellation requested.");
+        }
         catch (Exception ex)
         {
-            _logger.LogError(ex, string.Empty);
+            _logger.LogError(ex, "ScheduleCheckIngredientDailyWorker execution failed.");
         }
     }
 }

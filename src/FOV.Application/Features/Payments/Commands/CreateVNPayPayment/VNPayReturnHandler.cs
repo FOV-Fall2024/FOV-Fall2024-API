@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.TableAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.FCM;
 using FOV.Infrastructure.FirebaseDB;
 using FOV.Infrastructure.Helpers.VNPayHelper;
@@ -26,16 +27,30 @@ namespace FOV.Application.Features.Payments.Commands
         private readonly IUnitOfWorks _unitOfWorks;
         private readonly IConfiguration _configuration;
         private readonly UserManager<User> _userManager;
-        public VNPayCallbackHandler(IUnitOfWorks unitOfWorks, IConfiguration configuration, UserManager<User> userManager)
+        private readonly ICurrentTime _currentTime;
+        private readonly FCMTokenHandler _fcmTokenHandler;
+        private readonly CloudMessagingHandlers _cloudMessagingHandlers;
+        public VNPayCallbackHandler(IUnitOfWorks unitOfWorks, IConfiguration configuration, UserManager<User> userManager, ICurrentTime currentTime, FCMTokenHandler fcmTokenHandler, CloudMessagingHandlers cloudMessagingHandlers)
         {
             _unitOfWorks = unitOfWorks;
             _configuration = configuration;
             _userManager = userManager;
+            _currentTime = currentTime;
+            _fcmTokenHandler = fcmTokenHandler;
+            _cloudMessagingHandlers = cloudMessagingHandlers;
         }
 
         public async Task<VNPayCallbackResponse> Handle(VNPayCallbackCommand request, CancellationToken cancellationToken)
         {
             var hashSecret = _configuration["VNPay:VnPayHashSecret"];
+            if (string.IsNullOrWhiteSpace(hashSecret))
+            {
+                return new VNPayCallbackResponse
+                {
+                    Success = false,
+                    Message = "VNPay is not configured correctly."
+                };
+            }
 
             #region Validate VNPay signature
             bool isValidSignature = ValidateSignature(request.responseQuery, request.vnp_SecureHash, hashSecret);
@@ -87,6 +102,15 @@ namespace FOV.Application.Features.Payments.Commands
             order.OrderStatus = Domain.Entities.OrderAggregator.Enums.OrderStatus.Finish;
 
             var table = await _unitOfWorks.TableRepository.GetByIdAsync(order.TableId, x => x.Restaurant);
+            if (table == null)
+            {
+                return new VNPayCallbackResponse
+                {
+                    Success = false,
+                    Message = "Table not found for the provided order."
+                };
+            }
+
             table.TableStatus = TableStatus.Available;
 
             foreach (var detail in order.OrderDetails)
@@ -110,15 +134,18 @@ namespace FOV.Application.Features.Payments.Commands
                                 ws.Attendances.Any(a =>
                                     a.CheckInTime != null &&
                                     a.CheckOutTime == null &&
-                                    ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))))
+                                    ws.DateTime == _currentTime.LocalToday)))
                 .Include(x => x.WaiterSchedules)
                     .ThenInclude(ws => ws.Attendances)
                 .ToList();
 
             foreach (var eachUserInRestaurantAlreadyCheckAttendance in userInRestaurantAlreadyCheckAttendance)
             {
-                var tokenUser = await FCMTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id);
-                await CloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng đã thanh toán qua VNPay", $"Khách hàng đã thanh toán qua VNPay tại bàn {table.TableNumber} thành công");
+                var tokenUser = await _fcmTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(tokenUser))
+                {
+                    await _cloudMessagingHandlers.SendNotification(tokenUser, $"Khách hàng đã thanh toán qua VNPay", $"Khách hàng đã thanh toán qua VNPay tại bàn {table.TableNumber} thành công", cancellationToken);
+                }
             }
 
             return new VNPayCallbackResponse

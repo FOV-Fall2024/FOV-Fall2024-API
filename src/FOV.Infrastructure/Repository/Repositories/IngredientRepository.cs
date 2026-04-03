@@ -15,11 +15,8 @@ public class IngredientRepository : GenericRepository<Ingredient>, IIngredientRe
 
     public decimal GetTotalConversionFactor(Guid unitId)
     {
-        IngredientUnit unit = _context.IngredientUnits.FirstOrDefault(u => u.Id == unitId) ?? throw new Exception();
-        if (unit == null)
-        {
-            throw new ArgumentException("Unit not found");
-        }
+        IngredientUnit unit = _context.IngredientUnits.FirstOrDefault(u => u.Id == unitId)
+            ?? throw new ArgumentException("Unit not found.", nameof(unitId));
 
         // Base case: If there is no parent, return the unit's conversion factor
         if (unit.IngredientUnitParentId == null)

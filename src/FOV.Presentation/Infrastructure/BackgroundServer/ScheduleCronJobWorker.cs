@@ -27,9 +27,13 @@ public class ScheduleCronJobWorker : CronJobBackgroundService
 
             //await notification.SendAsync(new SendTaskStatusMessage { Step = "Step 1", Message = "Finished xxx" }, stoppingToken);
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            _logger.LogInformation("ScheduleCronJobWorker cancellation requested.");
+        }
         catch (Exception ex)
         {
-            _logger.LogError(ex, string.Empty);
+            _logger.LogError(ex, "ScheduleCronJobWorker execution failed.");
         }
     }
 }

@@ -10,6 +10,7 @@ using FOV.Domain.Entities.OrderAggregator;
 using FOV.Domain.Entities.OrderAggregator.Enums;
 using FOV.Domain.Entities.TableAggregator.Enums;
 using FOV.Domain.Entities.UserAggregator;
+using FOV.Infrastructure.Constant;
 using FOV.Infrastructure.Caching.CachingService;
 using FOV.Infrastructure.FCM;
 using FOV.Infrastructure.FirebaseDB;
@@ -47,14 +48,20 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderWithTableIdCommand,
     private readonly OrderHub _orderHub;
     private readonly ConcurrentDictionary<string, LockingHandler> _lockHandlers;
     private readonly UserManager<User> _userManager;
+    private readonly ICurrentTime _currentTime;
+    private readonly FCMTokenHandler _fcmTokenHandler;
+    private readonly CloudMessagingHandlers _cloudMessagingHandlers;
 
-    public CreateOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, UserManager<User> userManager)
+    public CreateOrderHandler(IUnitOfWorks unitOfWorks, IDatabase database, OrderHub orderHub, UserManager<User> userManager, ICurrentTime currentTime, FCMTokenHandler fcmTokenHandler, CloudMessagingHandlers cloudMessagingHandlers)
     {
         _unitOfWorks = unitOfWorks;
         _database = database;
         _lockHandlers = new ConcurrentDictionary<string, LockingHandler>();
         _orderHub = orderHub;
         _userManager = userManager;
+        _currentTime = currentTime;
+        _fcmTokenHandler = fcmTokenHandler;
+        _cloudMessagingHandlers = cloudMessagingHandlers;
     }
 
     public async Task<Guid> Handle(CreateOrderWithTableIdCommand request, CancellationToken cancellationToken)
@@ -178,15 +185,18 @@ public class CreateOrderHandler : IRequestHandler<CreateOrderWithTableIdCommand,
                                 ws.Attendances.Any(a =>
                                     a.CheckInTime != null &&
                                     a.CheckOutTime == null &&
-                                    ws.DateTime == DateOnly.FromDateTime(DateTime.Now.AddHours(7)))))
+                                    ws.DateTime == _currentTime.LocalToday)))
                 .Include(x => x.WaiterSchedules)
                     .ThenInclude(ws => ws.Attendances)
                 .ToList();
 
             foreach (var eachUserInRestaurantAlreadyCheckAttendance in userInRestaurantAlreadyCheckAttendance)
             {
-                var tokenUser = await FCMTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id);
-                await CloudMessagingHandlers.SendNotification(tokenUser, $"Có đơn hàng mới", $"Có đơn hàng mới tại bàn {table.TableNumber}");
+                var tokenUser = await _fcmTokenHandler.GetFCMTokenByUserID(eachUserInRestaurantAlreadyCheckAttendance.Id, cancellationToken);
+                if (!string.IsNullOrWhiteSpace(tokenUser))
+                {
+                    await _cloudMessagingHandlers.SendNotification(tokenUser, $"Có đơn hàng mới", $"Có đơn hàng mới tại bàn {table.TableNumber}", cancellationToken);
+                }
             }
 
             //test, remove when deploy
